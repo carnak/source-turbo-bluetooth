@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source Turbo</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f4f2;
+    --surface-1: #ffffff;
+    --border: #e2e2de;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-temp: #257de0;     /* categorical slot 1 */
+    --series-vac: #6a4ce2;      /* categorical slot 7 */
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+    --alert-bg: #fdecec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #0f0f0f;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --grid: #262626;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-temp: #338ced;
+      --series-vac: #9887ef;
+      --alert-bg: #3a1617;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text-primary);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: .01em; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--surface-1);
+    font-size: 14px;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-secondary); flex: none; }
+  .msg { color: var(--text-secondary); font-size: 13px; margin: 6px 0 0; min-height: 1.2em; }
+
+  .tiles { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; margin-top: 16px; }
+  @media (max-width: 640px) {
+    .tiles { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .tile { padding: 10px 12px; }
+    .tile.hero { grid-column: 1 / -1; }
+    .tile .value { font-size: 24px; }
+    #run { font-size: 18px !important; }
+  }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .tile .label { color: var(--text-secondary); font-size: 13px; }
+  .tile .value { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .tile.hero .value { font-size: 64px; line-height: 1.05; }
+  .tile .unit { font-size: .45em; font-weight: 500; color: var(--text-secondary); margin-left: 4px; }
+  .tile .sub { color: var(--text-secondary); font-size: 13px; margin-top: 4px; }
+
+  .alertbar {
+    display: none; margin-top: 12px; padding: 12px 16px; border-radius: 12px;
+    background: var(--alert-bg); border: 1px solid var(--critical);
+    align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .alertbar.on { display: flex; }
+  .alertbar strong { flex: 1; min-width: 200px; }
+
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-top: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  label { display: inline-flex; align-items: center; gap: 6px; }
+  input[type=number] {
+    width: 72px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text-primary); font: inherit;
+  }
+  button {
+    font: inherit; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary); cursor: pointer;
+  }
+  button[aria-pressed=true] { background: var(--text-primary); color: var(--surface-1); border-color: var(--text-primary); }
+  .hint { color: var(--text-secondary); font-size: 13px; }
+
+  .chart-title { font-size: 14px; font-weight: 600; margin: 4px 0 2px; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 220px; touch-action: pan-y; }
+  .chart.small svg { height: 140px; }
+  .axis text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .grid line { stroke: var(--grid); stroke-width: 1; }
+  .baseline { stroke: var(--border); }
+  .empty { fill: var(--text-secondary); font-size: 13px; }
+  .tip {
+    position: absolute; pointer-events: none; display: none; z-index: 2;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.15); white-space: nowrap;
+  }
+  .tip .t { color: var(--text-secondary); margin-bottom: 4px; }
+  .tip .r { display: flex; align-items: center; gap: 8px; }
+  .tip .k { width: 14px; height: 2px; flex: none; }
+  .tip b { font-variant-numeric: tabular-nums; }
+
+  details summary { cursor: pointer; color: var(--text-secondary); font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  a { color: var(--series-temp); }
+  footer { color: var(--text-secondary); font-size: 12px; margin: 16px 0 24px; }
+
+  .card h2 { font-size: 15px; margin: 0; font-weight: 650; }
+  button.big { padding: 9px 18px; font-weight: 600; }
+  button.go { background: var(--good); border-color: var(--good); color: #fff; }
+  button.halt { background: var(--critical); border-color: var(--critical); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .badge { font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+  .badge.active { border-color: var(--good); color: var(--good); }
+  .badge.waiting, .badge.paused { border-color: var(--warning); color: var(--text-primary); background: color-mix(in srgb, var(--warning) 18%, transparent); }
+  .bar { height: 10px; border-radius: 999px; background: var(--grid); overflow: hidden; margin: 10px 0 4px; }
+  .bar > div { height: 100%; width: 0; background: var(--good); border-radius: 999px; transition: width .4s; }
+  .nums { font-variant-numeric: tabular-nums; }
+  .toast { font-size: 13px; margin: 8px 0 0; min-height: 1.2em; }
+  .toast.bad { color: var(--critical); }
+  #events { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; }
+  #events li { display: flex; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--grid); }
+  #events .et { color: var(--text-secondary); font-variant-numeric: tabular-nums; flex: none; width: 74px; }
+  #events li.crit .ex::before { content: "⚠ "; color: var(--critical); }
+  #events li.warn .ex::before { content: "● "; color: var(--warning); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Source Turbo</h1>
+    <span class="pill" id="conn"><span class="dot" id="connDot"></span><span id="connText">Loading…</span></span>
+  </header>
+  <p class="msg" id="connMsg"></p>
+
+  <div class="alertbar" id="alertbar" role="alert">
+    <span aria-hidden="true">⚠️</span>
+    <strong id="alertText">Temperature alert</strong>
+    <button id="silence">Silence</button>
+  </div>
+
+  <section class="tiles" aria-label="Current readings">
+    <div class="tile hero">
+      <div class="label">Temperature</div>
+      <div class="value"><span id="temp">--</span><span class="unit">°F</span></div>
+      <div class="sub" id="tempSub">Base's own estimate, not a probe in the liquid</div>
+    </div>
+    <div class="tile">
+      <div class="label">Vacuum</div>
+      <div class="value"><span id="vac">--</span><span class="unit">%</span></div>
+    </div>
+    <div class="tile">
+      <div class="label">Time left</div>
+      <div class="value"><span id="left">--</span><span class="unit">min</span></div>
+      <div class="sub" id="leftSub">of the 120-min cycle</div>
+    </div>
+    <div class="tile">
+      <div class="label">Process</div>
+      <div class="value" id="run" style="font-size:24px">--</div>
+      <div class="sub" id="fault"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" role="group" aria-label="Time range">
+      <span class="hint">Range</span>
+      <button data-h="0.5">30 min</button>
+      <button data-h="2">2 h</button>
+      <button data-h="6">6 h</button>
+      <button data-h="24">24 h</button>
+    </div>
+    <div class="chart-title">Temperature, °F</div>
+    <div class="chart" id="chartTemp"><svg aria-label="Temperature over time"></svg><div class="tip"></div></div>
+    <div class="chart-title" style="margin-top:10px">Vacuum, %</div>
+    <div class="chart small" id="chartVac"><svg aria-label="Vacuum over time"></svg><div class="tip"></div></div>
+  </section>
+
+  <section class="card" aria-label="Control">
+    <div class="row">
+      <h2>Control</h2>
+      <span class="hint" id="ctlHint"></span>
+      <span class="spacer"></span>
+      <button id="btnStart" class="big go">Start</button>
+      <button id="btnStop" class="big halt">Stop</button>
+    </div>
+    <p class="toast" id="ctlMsg" role="status"></p>
+    <p class="hint" style="margin:4px 0 0">Start over Bluetooth is <b>Normal mode</b>: the old ExtractCraft app had no
+      Turbo command. For Turbo, hold the machine's button 3 s; a batch takes that run over. Stop needs no PIN.</p>
+  </section>
+
+  <section class="card" aria-label="Batch">
+    <div class="row">
+      <h2>Batch</h2>
+      <span class="badge" id="batchBadge">none</span>
+      <span class="spacer"></span>
+      <span class="nums" id="batchNums"></span>
+    </div>
+    <div id="batchOpen" hidden>
+      <div class="bar"><div id="batchBar"></div></div>
+      <p class="hint" id="batchNote" style="margin:4px 0 8px"></p>
+      <div class="row">
+        <button id="btnContinue" class="big go">Continue</button>
+        <button id="btnEnd">End batch</button>
+      </div>
+    </div>
+    <div class="row" id="batchNew" style="margin-top:8px">
+      <label>Total running time <input type="number" id="batchMin" min="10" max="720" step="10" value="360"> min</label>
+      <button id="btnBatch" class="big">Start batch</button>
+    </div>
+    <p class="hint" style="margin:8px 0 0">While a batch is running, the Pi restarts the machine when it shuts itself
+      off with a Bluetooth drop (the base-reset fault), up to 40 times. Pressing the machine's button pauses the batch.
+      At each 120-min cut-off it waits for <b>Continue</b> or the machine's button. Only running minutes count.</p>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <label><input type="checkbox" id="alertOn"> Alert when temperature reaches</label>
+      <label><input type="number" id="alertAt" min="80" max="250" step="1" value="108"> °F</label>
+      <span class="spacer"></span>
+      <button id="testSound">Test sound</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label><input type="checkbox" id="stopAt"> Also stop the machine at that temperature</label>
+      <span class="hint">(done by the Pi, works with this page closed)</span>
+    </div>
+    <p class="hint" style="margin:8px 0 0">While ethanol boils off the reading swings between about 80 and 106 °F as the
+      heater cycles. The manual says it climbs once the ethanol is gone. The sound plays only while this page is open
+      and the screen is awake; warnings and batch events beep too.</p>
+  </section>
+
+  <section class="card">
+    <h2>Events</h2>
+    <ul id="events"><li class="hint">None yet.</li></ul>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Recent readings and daily logs</summary>
+      <table id="recent"><thead><tr><th>Time</th><th>Temp °F</th><th>Vacuum %</th><th>Left min</th><th>Process</th></tr></thead><tbody></tbody></table>
+      <p class="hint" style="margin-top:12px">Daily CSV logs:</p>
+      <ul id="logs" class="hint"></ul>
+    </details>
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const SVGNS = "http://www.w3.org/2000/svg";
+const STALE_S = 45;
+
+let status = null;
+let points = [];          // [ts, temp, left, vac, fault, running]
+let rangeH = +(localStorage.getItem("rangeH") || 2);
+
+// ---------- alert settings
+const alertOn = $("alertOn"), alertAt = $("alertAt");
+alertOn.checked = localStorage.getItem("alertOn") === "1";
+alertAt.value = localStorage.getItem("alertAt") || "108";
+let audio = null, silenced = false, alerting = false, lastBeep = 0;
+function ensureAudio() {
+  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (audio && audio.state === "suspended") audio.resume();
+}
+function beep() {
+  if (!audio) return;
+  const t0 = audio.currentTime;
+  for (let i = 0; i < 3; i++) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = "square"; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, t0 + i * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.25, t0 + i * 0.35 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.35 + 0.25);
+    o.connect(g).connect(audio.destination);
+    o.start(t0 + i * 0.35); o.stop(t0 + i * 0.35 + 0.27);
+  }
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+}
+alertOn.addEventListener("change", () => { localStorage.setItem("alertOn", alertOn.checked ? "1" : "0"); ensureAudio(); silenced = false; evaluateAlert(); });
+alertAt.addEventListener("change", () => {
+  localStorage.setItem("alertAt", alertAt.value); silenced = false; evaluateAlert(); drawCharts();
+  if (status && status.settings && status.settings.temp_on) saveStopAt(true);
+});
+$("testSound").addEventListener("click", () => { ensureAudio(); beep(); });
+$("silence").addEventListener("click", () => { silenced = true; evaluateAlert(); });
+
+function evaluateAlert() {
+  const r = status && status.reading;
+  const fresh = r && (status.server_time - r.ts) < STALE_S;
+  const limit = +alertAt.value;
+  const over = alertOn.checked && fresh && r.temp_f >= limit;
+  if (!over) silenced = false;   // re-arm once it drops back below the limit
+  alerting = over && !silenced;
+  $("alertbar").classList.toggle("on", !!over);
+  if (over) $("alertText").textContent = `Temperature ${r.temp_f} °F has reached your ${limit} °F alert. The ethanol is probably nearly gone; check the crucible.`;
+  $("silence").style.display = silenced ? "none" : "";
+  document.title = over ? `⚠ ${r.temp_f}°F · Source Turbo` : (r && fresh ? `${r.temp_f}°F · Source Turbo` : "Source Turbo");
+  if (alerting && Date.now() - lastBeep > 20000) { lastBeep = Date.now(); beep(); }
+}
+
+// ---------- status
+const CONN = {
+  connected:  ["var(--good)", "Connected"],
+  connecting: ["var(--warning)", "Connecting"],
+  scanning:   ["var(--warning)", "Searching"],
+  starting:   ["var(--warning)", "Starting"],
+  not_found:  ["var(--critical)", "Source not found"],
+  error:      ["var(--critical)", "Bluetooth error"],
+  offline:    ["var(--critical)", "Pi unreachable"],
+};
+function ago(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 90) return `${s}s ago`;
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  return `${(s / 3600).toFixed(1)} h ago`;
+}
+function renderStatus() {
+  const s = status;
+  let key = s ? s.ble.state : "offline";
+  const r = s && s.reading;
+  const age = r ? s.server_time - r.ts : null;
+  let label = (CONN[key] || CONN.error)[1], color = (CONN[key] || CONN.error)[0];
+  if (key === "connected" && r && age > STALE_S) { color = "var(--warning)"; label = "Connected, no data"; }
+  $("connDot").style.background = color;
+  $("connText").textContent = label + (key === "connected" && s.ble.name ? ` · ${s.ble.name}` : "");
+  $("connMsg").textContent = s ? (s.ble.message || (r ? `Last reading ${ago(age)}` : "")) : "Cannot reach the Pi. Is it powered and on the network?";
+
+  const set = (id, v) => { $(id).textContent = v; };
+  if (r) {
+    // The machine reports 0 min left whenever it is stopped. If its last run ended before the
+    // cut-off, keep showing the minutes that run had left, and why it ended.
+    const last = s.runs && s.runs.length ? s.runs[s.runs.length - 1] : null;
+    const early = !r.running && !s.run && last && last.left > 1;
+    const bad = early && /^Malfunction|not connected/.test(last.reason);
+    set("temp", r.temp_f); set("vac", r.vacuum_pct);
+    set("left", early ? last.left : r.time_left_min);
+    $("left").style.color = bad ? "var(--warning)" : "";
+    set("leftSub", early ? `unfinished: stopped at ${fmtTime(last.end)}` : "of the 120-min cycle");
+    set("run", r.running ? "Running" : "Stopped");
+    set("fault", r.fault ? `⚠ Fault code ${r.fault}` : early ? (bad ? "⚠ " : "") + last.reason : "");
+    $("tempSub").textContent = age > STALE_S ? `Last reading ${ago(age)}` : "Base's own estimate, not a probe in the liquid";
+  }
+  const bits = [];
+  if (s && s.ble.address) bits.push(`${s.ble.name || "Source"} ${s.ble.address}`);
+  if (s && s.ble.rssi != null) bits.push(`signal ${s.ble.rssi} dBm at connect`);
+  if (s && s.altitude_ft != null) bits.push(`altitude setting ${s.altitude_ft.toLocaleString()} ft`);
+  bits.push(s && s.demo ? "DEMO: simulated machine" : "Raspberry Pi monitor");
+  $("foot").textContent = bits.join(" · ");
+  renderControl(); renderBatch(); renderEvents();
+}
+
+// ---------- control
+let sending = false;
+function toast(msg, bad) { const t = $("ctlMsg"); t.textContent = msg || ""; t.className = "toast" + (bad ? " bad" : ""); }
+async function control(action, extra) {
+  ensureAudio();
+  let pin = localStorage.getItem("pin") || "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res, j;
+    try {
+      res = await fetch("/api/control", {
+        method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json", "X-Source-Turbo": "1" },
+        body: JSON.stringify(Object.assign({ action, pin }, extra || {})),
+      });
+      j = await res.json();
+    } catch (e) { return { ok: false, message: "Cannot reach the Pi" }; }
+    if (res.status === 401 && j.pin) {
+      localStorage.removeItem("pin");
+      if (j.message.startsWith("Too many")) return j;
+      const p = prompt((j.message === "Wrong PIN" ? "Wrong PIN. " : "") +
+        "Control PIN (this browser will remember it; it is on the Pi in ~/source-turbo/state/pin):");
+      if (!p) return { ok: false, message: "Cancelled" };
+      pin = p.trim(); localStorage.setItem("pin", pin);
+      continue;
+    }
+    return j;
+  }
+  return { ok: false, message: "Wrong PIN" };
+}
+async function act(action, extra, busyText) {
+  if (sending) return;
+  sending = true; toast(busyText || "Sending…"); renderControl(); renderBatch();
+  const j = await control(action, extra);
+  sending = false; toast(j.message, !j.ok);
+  await pollStatus();
+}
+$("btnStart").addEventListener("click", () => {
+  if (confirm("Start the Source in Normal mode?\n\nLid seated, relief screw closed, tincture in the crucible, ice tray on.\nIt stops by itself if it does not seal within a minute."))
+    act("start", null, "Starting…");
+});
+$("btnStop").addEventListener("click", () => act("stop", null, "Stopping…"));
+$("btnBatch").addEventListener("click", () => {
+  const m = Math.round(+$("batchMin").value);
+  const running = status && status.reading && status.reading.running;
+  if (confirm(`Start a ${m}-minute batch?` + (running ? "\n\nThe current run counts towards it." :
+      "\n\nThis starts the machine in Normal mode now. Lid seated, relief screw closed, tincture in, ice tray on.")))
+    act("batch_start", { minutes: m }, running ? "Starting the batch…" : "Starting the machine…");
+});
+$("btnContinue").addEventListener("click", () => act("batch_continue", null, "Starting the machine…"));
+$("btnEnd").addEventListener("click", () => {
+  if (confirm("End this batch? The machine is left as it is (use Stop to stop it too)."))
+    act("batch_end", null, "Ending the batch…");
+});
+const stopAt = $("stopAt");
+async function saveStopAt(on) {
+  const j = await control("settings", { settings: { temp_on: on, temp_f: Math.round(+alertAt.value) } });
+  if (!j.ok) toast(j.message, true);
+  await pollStatus();
+}
+stopAt.addEventListener("change", () => saveStopAt(stopAt.checked));
+
+function renderControl() {
+  const s = status, r = s && s.reading;
+  const live = s && s.ble.state === "connected" && r && s.server_time - r.ts < STALE_S;
+  const busy = sending || (s && s.busy);
+  $("btnStart").disabled = !live || busy || r.running;
+  $("btnStop").disabled = !live || busy || !r.running;
+  let hint = !live ? "Not connected to the Source" : busy ? "Sending a command…" : r.running ? "Running" : "Stopped";
+  if (s && s.pending_stop) hint = `Stopping: ${s.pending_stop}`;
+  $("ctlHint").textContent = hint;
+  if (s && s.settings && document.activeElement !== stopAt) stopAt.checked = s.settings.temp_on;
+}
+
+const BADGE = { active: "running", waiting: "waiting for you", paused: "paused", complete: "complete", ended: "ended" };
+function renderBatch() {
+  const b = status && status.batch, open = b && ["active", "waiting", "paused"].includes(b.status);
+  $("batchBadge").textContent = b ? BADGE[b.status] || b.status : "none";
+  $("batchBadge").className = "badge " + (b ? b.status : "");
+  $("batchOpen").hidden = !b;
+  $("batchNew").hidden = !!open;
+  if (!b) { $("batchNums").textContent = ""; return; }
+  const done = Math.min(b.done_min, b.target_min);
+  $("batchNums").textContent = `${done} of ${b.target_min} min · ${b.restarts} restart${b.restarts === 1 ? "" : "s"}`;
+  $("batchBar").style.width = (100 * done / b.target_min).toFixed(1) + "%";
+  let note = b.note || "";
+  if (b.status === "active") note = b.restart_in != null ? `Malfunction: restarting in ${b.restart_in} s` :
+    `About ${Math.max(0, b.target_min - b.done_min)} min to go.`;
+  if (!open && b.ended) note = `${note} (${fmtTime(b.ended)})`;
+  $("batchNote").textContent = note;
+  $("btnContinue").hidden = !open || b.status === "active";
+  $("btnEnd").hidden = !open;
+  $("btnContinue").disabled = $("btnEnd").disabled = sending;
+  $("btnBatch").disabled = sending;
+}
+
+let lastSeq = null;
+function renderEvents() {
+  const ev = (status && status.events) || [];
+  const ul = $("events");
+  if (!ev.length) return;
+  const top = ev[ev.length - 1].seq;
+  if (lastSeq !== null && top > lastSeq && ev.some((e) => e.seq > lastSeq && e.level !== "info")) beep();
+  if (top === lastSeq) return;
+  lastSeq = top;
+  ul.replaceChildren();
+  for (const e of ev.slice(-20).reverse()) {
+    const li = document.createElement("li"); li.className = e.level;
+    const t = document.createElement("span"); t.className = "et"; t.textContent = fmtTime(e.ts, true);
+    const x = document.createElement("span"); x.className = "ex"; x.textContent = e.text;
+    li.append(t, x); ul.append(li);
+  }
+}
+
+async function pollStatus() {
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    status = await res.json();
+    const r = status.reading;
+    if (r && (!points.length || r.ts - points[points.length - 1][0] >= 4)) {
+      points.push([r.ts, r.temp_f, r.time_left_min, r.vacuum_pct, r.fault, r.running ? 1 : 0]);
+      drawCharts();
+    }
+  } catch (e) { status = null; }
+  renderStatus(); evaluateAlert();
+}
+async function pollHistory() {
+  try {
+    const res = await fetch(`/api/history?hours=${rangeH}`, { cache: "no-store" });
+    points = (await res.json()).points;
+    drawCharts(); renderRecent();
+  } catch (e) {}
+}
+async function loadLogs() {
+  try {
+    const list = await (await fetch("/logs", { cache: "no-store" })).json();
+    const ul = $("logs"); ul.replaceChildren();
+    for (const f of list.slice(0, 30)) {
+      const li = document.createElement("li"), a = document.createElement("a");
+      a.href = "/logs/" + encodeURIComponent(f.name); a.textContent = f.name;
+      li.append(a, document.createTextNode(` (${Math.ceil(f.bytes / 1024)} KB)`)); ul.append(li);
+    }
+    if (!list.length) ul.textContent = "None yet.";
+  } catch (e) {}
+}
+function fmtTime(ts, secs) {
+  return new Date(ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: secs ? "2-digit" : undefined });
+}
+function renderRecent() {
+  const tb = $("recent").tBodies[0]; tb.replaceChildren();
+  for (const p of points.slice(-15).reverse()) {
+    const tr = document.createElement("tr");
+    for (const v of [fmtTime(p[0], true), p[1], p[3], p[2], p[5] ? "Running" : "Stopped"]) {
+      const td = document.createElement("td"); td.textContent = v; tr.append(td);
+    }
+    tb.append(tr);
+  }
+}
+
+// ---------- charts
+function niceStep(span, n) {
+  const raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / mag;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag;
+}
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.append(e);
+  return e;
+}
+function drawChart(box, idx, colorVar, opts) {
+  const svg = box.querySelector("svg"), tip = box.querySelector(".tip");
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 200;
+  const m = { l: 40, r: 12, t: 10, b: 22 };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.replaceChildren();
+  const now = status ? status.server_time : Date.now() / 1000;
+  const x0 = now - rangeH * 3600, x1 = now;
+  const pts = points.filter((p) => p[0] >= x0);
+  let lo = opts.yMin, hi = opts.yMax;
+  for (const p of pts) { lo = Math.min(lo, p[idx]); hi = Math.max(hi, p[idx]); }
+  if (opts.threshold != null) { lo = Math.min(lo, opts.threshold); hi = Math.max(hi, opts.threshold); }
+  const step = niceStep(hi - lo || 10, 4);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const X = (t) => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r);
+  const Y = (v) => H - m.b - (v - lo) / (hi - lo || 1) * (H - m.t - m.b);
+
+  const g = el("g", { class: "grid" }, svg), ax = el("g", { class: "axis" }, svg);
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }, g);
+    const t = el("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, ax); t.textContent = Math.round(v);
+  }
+  el("line", { class: "baseline", x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b }, svg);
+  const tStep = { 0.5: 600, 2: 1800, 6: 3600, 24: 4 * 3600 }[rangeH] || 3600;
+  for (let t = Math.ceil(x0 / tStep) * tStep; t <= x1; t += tStep) {
+    const tx = el("text", { x: X(t), y: H - 6, "text-anchor": "middle" }, ax); tx.textContent = fmtTime(t);
+  }
+  if (opts.threshold != null) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(opts.threshold), y2: Y(opts.threshold),
+                 stroke: css("--text-secondary"), "stroke-dasharray": "4 4", "stroke-width": 1 }, svg);
+    const tl = el("text", { x: W - m.r - 2, y: Y(opts.threshold) - 4, "text-anchor": "end", class: "empty" }, svg);
+    tl.textContent = `alert ${opts.threshold}°F`;
+  }
+  if (!pts.length) {
+    const e = el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "empty" }, svg);
+    e.textContent = "No readings in this range yet";
+    return;
+  }
+  // Break the line wherever readings stopped for over a minute (disconnected / unplugged).
+  let d = "", prev = null;
+  for (const p of pts) {
+    d += (prev && p[0] - prev[0] < 60 ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[idx]).toFixed(1);
+    prev = p;
+  }
+  el("path", { d, fill: "none", stroke: css(colorVar), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  const last = pts[pts.length - 1];
+  el("circle", { cx: X(last[0]), cy: Y(last[idx]), r: 4, fill: css(colorVar), stroke: css("--surface-1"), "stroke-width": 2 }, svg);
+
+  // crosshair + tooltip
+  const hair = el("line", { y1: m.t, y2: H - m.b, stroke: css("--text-secondary"), "stroke-width": 1, visibility: "hidden" }, svg);
+  const dot = el("circle", { r: 4, fill: css(colorVar), stroke: css("--surface-1"), "stroke-width": 2, visibility: "hidden" }, svg);
+  const hit = el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  const hide = () => { hair.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+  const move = (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const px = (ev.clientX - rect.left) * (W / rect.width);
+    const t = x0 + (px - m.l) / (W - m.l - m.r) * (x1 - x0);
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    const cx = X(best[0]), cy = Y(best[idx]);
+    hair.setAttribute("x1", cx); hair.setAttribute("x2", cx); hair.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.setAttribute("visibility", "visible");
+    tip.replaceChildren();
+    const head = document.createElement("div"); head.className = "t"; head.textContent = fmtTime(best[0], true); tip.append(head);
+    const rows = [["--series-temp", `${best[1]} °F`, "temperature"], ["--series-vac", `${best[3]} %`, "vacuum"], [null, `${best[2]} min`, best[5] ? "left, running" : "left, stopped"]];
+    for (const [c, v, lab] of rows) {
+      const r = document.createElement("div"); r.className = "r";
+      const k = document.createElement("span"); k.className = "k"; k.style.background = c ? css(c) : "transparent";
+      const b = document.createElement("b"); b.textContent = v;
+      r.append(k, b, document.createTextNode(" " + lab)); tip.append(r);
+    }
+    tip.style.display = "block";
+    const sx = cx * rect.width / W, tw = tip.offsetWidth;
+    tip.style.left = (sx + 12 + tw > rect.width ? Math.max(sx - tw - 12, 0) : sx + 12) + "px";
+    tip.style.top = "4px";
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerdown", move);
+  hit.addEventListener("pointerleave", hide);
+}
+function drawCharts() {
+  drawChart($("chartTemp"), 1, "--series-temp", { yMin: 60, yMax: 120, threshold: alertOn.checked ? +alertAt.value : null });
+  drawChart($("chartVac"), 3, "--series-vac", { yMin: 0, yMax: 100 });
+}
+
+// ---------- range buttons
+function markRange() {
+  document.querySelectorAll("button[data-h]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.h === rangeH)));
+}
+document.querySelectorAll("button[data-h]").forEach((b) => b.addEventListener("click", () => {
+  rangeH = +b.dataset.h; localStorage.setItem("rangeH", rangeH); markRange(); pollHistory();
+}));
+markRange();
+window.addEventListener("resize", drawCharts);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawCharts);
+
+pollStatus(); pollHistory(); loadLogs();
+setInterval(pollStatus, 2000);
+setInterval(pollHistory, 30000);
+setInterval(loadLogs, 300000);
+</script>
+</body>
+</html>

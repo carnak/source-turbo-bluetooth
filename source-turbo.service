@@ -1,0 +1,22 @@
+# systemd *user* unit, installed by deploy.sh in ~/.config/systemd/user/. deploy.sh enables
+# linger for the user, so it starts at boot with nobody logged in.
+# Logs: journalctl --user -u source-turbo
+[Unit]
+Description=Source Turbo Bluetooth web monitor (:8080)
+
+[Service]
+WorkingDirectory=%h/source-turbo
+# A Pi has no RTC battery: the clock starts at the last shutdown time and jumps once NTP syncs.
+# Wait up to 90 s for that so readings are not logged with the old time.
+ExecStartPre=/bin/sh -c 'for i in $(seq 90); do [ "$(timedatectl show -p NTPSynchronized --value)" = yes ] && exit 0; sleep 1; done; exit 0'
+TimeoutStartSec=120
+ExecStart=%h/source-turbo/.venv/bin/python %h/source-turbo/server.py
+Environment=PYTHONUNBUFFERED=1
+Environment=PORT=8080
+# Environment=SOURCE_ADDRESS=AA:BB:CC:DD:EE:FF   pin one machine if more than one is in range
+# Environment=HOST_NAMES=evaporator.lan          other names you open the page by
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
