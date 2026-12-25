@@ -14,8 +14,9 @@ unattended **batches** that run several 120-minute cycles in a row.
 
 ![The dashboard during a run: readings, trend charts, control and batch](docs/dashboard.png)
 
-*Screenshots show readings logged from a real machine, with its Bluetooth name replaced by
-`Src_XXXX`, except where noted.*
+*The dashboard in dark mode during a run, showing the end of one 120-minute cycle and the
+start of the next. Screenshots replay readings logged from a real machine, with its
+Bluetooth name replaced by `Src_XXXX`, except where noted.*
 
 ## What it does
 
@@ -35,14 +36,13 @@ unattended **batches** that run several 120-minute cycles in a row.
 - **Logs**: one CSV a day, downloadable from the page; runs and events are kept
   across restarts.
 
-![Stopped, with 22 minutes unfinished and the reason](docs/early-stop.png)
+![Event list: a run started at the machine, the 10-minute warning, the cut-off, the next start](docs/events.png)
 
-*A run that ended early: the machine reports 0 minutes left from then on; the page keeps
-the 22 that were left, and says when and why the run stopped.*
+*The event list for the same afternoon.*
 
 <img src="docs/phone-dark.png" width="320" alt="The dashboard on a phone, in dark mode">
 
-*On a phone, following its dark-mode setting.*
+*On a phone. The page follows the device's light or dark setting.*
 
 ## What you need
 
@@ -78,8 +78,7 @@ A batch is a number of running minutes to reach, e.g. 360.
 
 ![A batch in progress: 30 of 360 minutes, 2 restarts](docs/batch-demo.png)
 
-*From the demo mode, not a real machine: the simulated base reset twice and the batch
-restarted it both times.*
+*From the demo mode, not a real machine.*
 
 While a batch is open:
 
@@ -111,10 +110,6 @@ was replaced.
 Stopping with the machine's button never drops the link, so the Pi can tell the two
 apart: a stop **with** a link drop is the fault, and a stop with the link up is a person
 at the button. Batches rely on that to restart only the fault.
-
-![Event list showing three base resets, after 112, 78 and 21 minutes](docs/events.png)
-
-*One day's events from that machine, with three resets in the afternoon.*
 
 ## Troubleshooting
 
@@ -210,7 +205,7 @@ uv run --with pytest --with bleak --with aiohttp pytest -q test_engine.py test_s
 | `monitor.py` | read-only terminal monitor |
 | `deploy.sh`, `source-turbo.service` | install on the Pi |
 | `test_engine.py`, `test_server.py` | tests |
-| `docs/` | the screenshots in this README |
+| `docs/` | the screenshots in this README, and `screenshots.py`, which makes them from a copy of a day's logs |
 
 API: `GET /api/status`, `GET /api/history?hours=N`, `POST /api/control`, `GET /logs`,
 `GET /healthz`. `server.py` documents each.
