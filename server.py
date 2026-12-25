@@ -59,6 +59,9 @@ POLL_S = 15          # read status this often as well as taking notifications
 HIST_EVERY_S = 5     # keep a history point at most this often unless something changed
 HIST_HOURS = 24
 CONFIRM_S = 8        # a start/stop must show in the status within this
+LINK_STALE_S = 40    # "connected" but no reading for this long: the link is dead, drop it
+GATT_TIMEOUT_S = 10  # a single read or write that takes longer than this has failed
+ADAPTER = "/org/bluez/hci0"
 PIN_TRIES, PIN_LOCK_S = 5, 300
 
 log = logging.getLogger("source-turbo")
@@ -217,13 +220,13 @@ class BleLink:
         self.c = client
 
     async def read_status(self):
-        return bytes(await self.c.read_gatt_char(STATUS))
+        return bytes(await asyncio.wait_for(self.c.read_gatt_char(STATUS), GATT_TIMEOUT_S))
 
     async def read_altitude(self):
-        return bytes(await self.c.read_gatt_char(ALTITUDE))
+        return bytes(await asyncio.wait_for(self.c.read_gatt_char(ALTITUDE), GATT_TIMEOUT_S))
 
     async def write_action(self, v: int):
-        await self.c.write_gatt_char(ACTION, bytes([v]), response=True)
+        await asyncio.wait_for(self.c.write_gatt_char(ACTION, bytes([v]), response=True), GATT_TIMEOUT_S)
 
     async def start_notify(self, cb):
         await self.c.start_notify(STATUS, lambda _c, d: cb(bytes(d)))
@@ -246,11 +249,22 @@ async def find_source(st: State):
     return best if best else (None, None)
 
 
+class LinkStale(Exception):
+    """BlueZ still says connected, but nothing has come from the Source for LINK_STALE_S."""
+
+
 async def session(st: State, link, gone: asyncio.Event):
-    """One connection: subscribe, poll, and expose the link for commands until it drops."""
+    """One connection: subscribe, poll, and expose the link for commands until it drops.
+
+    Raises LinkStale when the link is "connected" but dead: a base can drop the link without
+    BlueZ noticing (Device1.Connected stays true, every read fails "Not connected", no
+    disconnect callback), which would otherwise leave the page at "Connected, no data".
+    """
     st.set("connected")
     st.link = link
     st.eng.on_link(True)
+    started = time.time()
+    fails = 0
     try:
         try:
             st.altitude_ft = altitude_ft(await link.read_altitude())
@@ -265,15 +279,49 @@ async def session(st: State, link, gone: asyncio.Event):
             try:
                 await asyncio.wait_for(gone.wait(), timeout=POLL_S)
             except asyncio.TimeoutError:
-                if st.op_lock.locked():
-                    continue
-                try:
-                    st.record(await link.read_status(), "poll")
-                except Exception as e:  # noqa: BLE001
-                    log.debug("poll read failed: %s", e)
+                if not st.op_lock.locked():
+                    try:
+                        st.record(await link.read_status(), "poll")
+                        fails = 0
+                    except Exception as e:  # noqa: BLE001
+                        fails += 1
+                        if fails == 1:
+                            log.warning("poll read failed: %s: %s", type(e).__name__, e)
+                last = max(started, st.reading["ts"] if st.reading else 0)
+                if time.time() - last > LINK_STALE_S:
+                    raise LinkStale(f"no data for {time.time() - last:.0f} s "
+                                    f"({fails} failed reads) although BlueZ says connected")
     finally:
         st.link = None
         st.eng.on_link(False)
+
+
+async def reset_adapter():
+    """Power the adapter off and on (no sudo: BlueZ D-Bus). Clears a wedged BlueZ device
+    when even Device1.Disconnect times out."""
+    log.warning("bluetooth: BlueZ would not let go of the Source; power-cycling %s", ADAPTER)
+    for on in ("false", "true"):
+        try:
+            p = await asyncio.create_subprocess_exec(
+                "busctl", "set-property", "org.bluez", ADAPTER, "org.bluez.Adapter1", "Powered", "b", on,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            _, err = await asyncio.wait_for(p.communicate(), 20)
+            if p.returncode:
+                log.error("adapter Powered=%s failed: %s", on, err.decode().strip())
+        except (OSError, asyncio.TimeoutError) as e:
+            log.error("adapter Powered=%s failed: %s", on, e)
+        await asyncio.sleep(3)
+
+
+async def drop_link(client):
+    """Disconnect, and if BlueZ hangs or refuses, reset the adapter so the next connect is clean."""
+    try:
+        await asyncio.wait_for(client.disconnect(), 15)
+        if not client.is_connected:
+            return
+    except Exception as e:  # noqa: BLE001  includes TimeoutError
+        log.warning("bluetooth: disconnect failed: %s: %s", type(e).__name__, e)
+    await reset_adapter()
 
 
 async def ble_loop(st: State):
@@ -295,9 +343,16 @@ async def ble_loop(st: State):
             st.rssi = adv.rssi if adv else st.rssi
             st.set("connecting", f"Connecting to {st.name}...")
             gone = asyncio.Event()
-            async with BleakClient(dev, disconnected_callback=lambda _c: gone.set(), timeout=20) as client:
+            client = BleakClient(dev, disconnected_callback=lambda _c: gone.set(), timeout=20)
+            await client.connect()
+            try:
                 await session(st, BleLink(client), gone)
-            st.set("scanning", "Connection lost; reconnecting...")
+                st.set("scanning", "Connection lost; reconnecting...")
+            except LinkStale as e:
+                log.warning("bluetooth: %s; dropping the link", e)
+                st.set("scanning", "No data from the Source; reconnecting...")
+            finally:
+                await drop_link(client)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001

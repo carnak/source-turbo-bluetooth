@@ -151,6 +151,14 @@ The server finds the Source by its advertised service and reconnects whenever th
 drops. If more than one Source is in range, pin one with `SOURCE_ADDRESS` in
 `source-turbo.service`.
 
+A base can also drop the link without BlueZ noticing: it still says connected, every
+read fails "Not connected", and even a disconnect times out, so the page would sit at
+"Connected, no data". The server treats 40 s without a reading as a dead link. It drops
+the link, power-cycles the Pi's Bluetooth adapter if BlueZ will not let go (over D-Bus,
+no `sudo`), and reconnects. The machine keeps running meanwhile. To do the same by hand:
+`busctl set-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Powered b false`, then
+`b true`.
+
 Useful on the Pi:
 
 ```bash
@@ -188,10 +196,11 @@ Then open `http://localhost:8099/`. `DEMO_SPEED` runs it that many times faster.
 
 ## Tests
 
-`test_engine.py` replays the batch and safety cases on a fake clock:
+`test_engine.py` replays the batch and safety cases on a fake clock, and `test_server.py`
+checks that a dead link is dropped and a live one kept:
 
 ```bash
-uv run --with pytest pytest -q test_engine.py
+uv run --with pytest --with bleak --with aiohttp pytest -q test_engine.py test_server.py
 ```
 
 ## Files
@@ -203,7 +212,7 @@ uv run --with pytest pytest -q test_engine.py
 | `static/index.html` | the dashboard, one file, no build step |
 | `monitor.py` | read-only terminal monitor for a laptop in range: `uv run monitor.py [--alert 115] [--dump]` |
 | `deploy.sh`, `source-turbo.service` | install on the Pi |
-| `test_engine.py` | tests |
+| `test_engine.py`, `test_server.py` | tests |
 | `docs/` | the screenshots in this README |
 
 API: `GET /api/status`, `GET /api/history?hours=N`, `POST /api/control`, `GET /logs`,
