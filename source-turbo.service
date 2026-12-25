@@ -1,6 +1,7 @@
 # systemd *user* unit, installed by deploy.sh in ~/.config/systemd/user/. deploy.sh enables
 # linger for the user, so it starts at boot with nobody logged in.
-# Logs: journalctl --user -u source-turbo
+# Logs: journalctl _SYSTEMD_USER_UNIT=source-turbo.service -n 50
+# (Raspberry Pi OS keeps the journal in memory, where journalctl --user finds nothing.)
 [Unit]
 Description=Source Turbo Bluetooth web monitor (:8080)
 

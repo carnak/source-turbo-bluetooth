@@ -2,10 +2,10 @@
 feeds it readings and link changes and asks want() what to send, so it runs on a fake clock
 in tests.
 
-What the logs of this unit show (2026-11-29 to 12-13), which the rules below rely on:
-- The base sometimes dies the moment the pump kicks in (vacuum back down at 97-98 %), most
+What logs from a machine with the base-reset fault showed, which the rules below rely on:
+- The base sometimes died the moment the pump kicked in (vacuum back down at 97-98 %), most
   often in the first minutes from cold, but also warm and well into a run.
-  The Bluetooth link drops at that instant and, on reconnect, the machine reads stopped with
+  The Bluetooth link dropped at that instant and, on reconnect, the machine read stopped with
   the 120-min timer cleared. A power dip resetting the base is the likely cause.
 - Pressing the button to stop never dropped the link.
 - Some pump kicks drop only the link while the machine keeps running.

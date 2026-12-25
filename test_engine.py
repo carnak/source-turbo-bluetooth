@@ -1,4 +1,4 @@
-"""Batch and run rules on a fake clock, replaying what this unit's logs show.
+"""Batch and run rules on a fake clock, replaying the patterns engine.py describes.
 Run:  uv run --with pytest pytest -q test_engine.py   (or: python test_engine.py)"""
 
 import tempfile
